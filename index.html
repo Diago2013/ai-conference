@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 圆桌会议 — 产品架构讨论</title>
+<style>
+:root {
+  --bg: #0a0e17;
+  --surface: #111827;
+  --surface2: #1a2236;
+  --border: #1e2d45;
+  --text: #e2e8f0;
+  --text2: #94a3b8;
+  --accent: #3b82f6;
+  --accent2: #8b5cf6;
+  --green: #10b981;
+  --orange: #f59e0b;
+  --red: #ef4444;
+  --pink: #ec4899;
+  --radius: 16px;
+  --shadow: 0 4px 24px rgba(0,0,0,.4);
+  --transition: .25s cubic-bezier(.4,0,.2,1);
+}
+:root.light {
+  --bg: #f1f5f9;
+  --surface: #fff;
+  --surface2: #f8fafc;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --text2: #64748b;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:var(--bg);color:var(--text);height:100vh;overflow:hidden;display:flex;flex-direction:column;transition:background var(--transition),color var(--transition)}
+/* === TOP BAR === */
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border);z-index:10}
+.topbar .logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700}
+.topbar .logo span{background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.topbar .actions{display:flex;gap:8px}
+.topbar button{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:8px;cursor:pointer;font-size:13px;transition:all var(--transition);display:flex;align-items:center;gap:6px}
+.topbar button:hover{background:var(--border);transform:translateY(-1px)}
+.topbar button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* === PARTICIPANTS ROW === */
+.participants{display:flex;gap:12px;padding:14px 20px;background:var(--surface);border-bottom:1px solid var(--border);overflow-x:auto}
+.p-card{flex:0 0 170px;background:var(--surface2);border:2px solid var(--border);border-radius:var(--radius);padding:16px 14px;text-align:center;cursor:pointer;transition:all var(--transition);position:relative}
+.p-card:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:var(--shadow)}
+.p-card.speaking{border-color:var(--accent);box-shadow:0 0 20px rgba(59,130,246,.3);animation:speakPulse 1.5s ease-in-out infinite}
+.p-card.thinking{border-color:var(--orange);box-shadow:0 0 16px rgba(245,158,11,.25)}
+@keyframes speakPulse{0%,100%{box-shadow:0 0 12px rgba(59,130,246,.2)}50%{box-shadow:0 0 28px rgba(59,130,246,.45)}}
+.p-card .avatar{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;margin:0 auto 10px}
+.p-card .avatar.a1{background:linear-gradient(135deg,#2563eb,#1d4ed8)} /* dev blue */
+.p-card .avatar.a2{background:linear-gradient(135deg,#7c3aed,#6d28d9)} /* arch purple */
+.p-card .avatar.a3{background:linear-gradient(135deg,#059669,#047857)} /* qa green */
+.p-card .avatar.user{background:linear-gradient(135deg,#f59e0b,#d97706)} /* host gold */
+.p-card .name{font-weight:600;font-size:14px;margin-bottom:4px}
+.p-card .role{font-size:11px;color:var(--text2)}
+.p-card .status{font-size:10px;margin-top:6px;display:flex;align-items:center;justify-content:center;gap:4px}
+.p-card .status .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.p-card .status .dot.thinking{background:var(--orange);animation:dotPulse .8s ease-in-out infinite}
+@keyframes dotPulse{0%,100%{opacity:1}50%{opacity:.3}}
+.p-card.user-card .status .dot{background:var(--green)}
+/* === MAIN CONTENT === */
+.main{display:flex;flex:1;overflow:hidden}
+/* Chat Panel */
+.chat-panel{flex:0 0 42%;display:flex;flex-direction:column;background:var(--surface);border-right:1px solid var(--border)}
+.chat-header{padding:12px 16px;border-bottom:1px solid var(--border);font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+.chat-messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.chat-messages::-webkit-scrollbar{width:4px}
+.chat-messages::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.msg{display:flex;gap:10px;animation:msgIn .3s ease}
+@keyframes msgIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.msg .m-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.msg .m-avatar.u{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.msg .m-avatar.d{background:linear-gradient(135deg,#2563eb,#1d4ed8)}
+.msg .m-avatar.a{background:linear-gradient(135deg,#7c3aed,#6d28d9)}
+.msg .m-avatar.q{background:linear-gradient(135deg,#059669,#047857)}
+.msg .m-body{flex:1;min-width:0}
+.msg .m-header{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.msg .m-name{font-weight:600;font-size:13px}
+.msg .m-time{font-size:10px;color:var(--text2)}
+.msg .m-content{background:var(--surface2);border-radius:12px;padding:12px 14px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+.msg.user .m-content{background:var(--accent);color:#fff}
+.msg.mindmap-action .m-content{border-left:3px solid var(--accent2)}
+.typing-indicator{display:flex;align-items:center;gap:10px;padding:8px 16px;color:var(--text2);font-size:12px}
+.typing-dots{display:flex;gap:3px}
+.typing-dots span{width:6px;height:6px;border-radius:50%;background:var(--accent);animation:typeBounce 1.4s ease-in-out infinite}
+.typing-dots span:nth-child(2){animation-delay:.2s}
+.typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes typeBounce{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-6px);opacity:1}}
+.chat-input-area{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px}
+.chat-input-area input{flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px 14px;border-radius:10px;font-size:14px;outline:none;transition:border var(--transition)}
+.chat-input-area input:focus{border-color:var(--accent)}
+.chat-input-area button{background:var(--accent);color:#fff;border:none;padding:10px 18px;border-radius:10px;cursor:pointer;font-size:14px;font-weight:600;transition:all var(--transition);white-space:nowrap}
+.chat-input-area button:hover{filter:brightness(1.15);transform:translateY(-1px)}
+.chat-input-area button:disabled{opacity:.5;cursor:not-allowed;transform:none}
+/* Mind Map Panel */
+.mindmap-panel{flex:1;display:flex;flex-direction:column;background:var(--bg);position:relative;overflow:hidden}
+.mindmap-toolbar{padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between}
+.mindmap-toolbar .title{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+.mindmap-toolbar .btns{display:flex;gap:6px}
+.mindmap-toolbar button{background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:6px;cursor:pointer;font-size:12px;transition:all var(--transition)}
+.mindmap-toolbar button:hover{background:var(--border)}
+.mindmap-toolbar button.danger{color:var(--red)}
+.mindmap-canvas{flex:1;position:relative;cursor:grab;overflow:hidden}
+.mindmap-canvas:active{cursor:grabbing}
+.mindmap-canvas.panning{cursor:grabbing}
+.mm-node{position:absolute;background:var(--surface2);border:2px solid var(--border);border-radius:12px;padding:10px 16px;font-size:13px;font-weight:500;cursor:pointer;transition:border var(--transition),box-shadow var(--transition);white-space:nowrap;user-select:none;min-width:60px;text-align:center}
+.mm-node:hover{border-color:var(--accent);box-shadow:0 0 16px rgba(59,130,246,.15);z-index:5}
+.mm-node.root{border-color:var(--accent2);background:linear-gradient(135deg,rgba(139,92,246,.15),rgba(59,130,246,.1));font-weight:700;font-size:15px;padding:14px 22px}
+.mm-node.selected{border-color:var(--accent)!important;box-shadow:0 0 20px rgba(59,130,246,.3)!important}
+.mm-node.new-node{animation:nodePopIn .4s cubic-bezier(.34,1.56,.64,1)}
+@keyframes nodePopIn{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
+.mm-connector{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.mm-connector line,.mm-connector path{stroke:var(--border);stroke-width:2;transition:stroke var(--transition)}
+.mm-connector line:hover,.mm-connector path:hover{stroke:var(--accent2)}
+.mm-context-menu{position:fixed;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:6px;z-index:100;box-shadow:var(--shadow);display:none;min-width:140px}
+.mm-context-menu.show{display:block}
+.mm-context-menu button{display:block;width:100%;text-align:left;background:none;border:none;color:var(--text);padding:8px 14px;border-radius:6px;cursor:pointer;font-size:12px}
+.mm-context-menu button:hover{background:var(--surface2)}
+/* === SETTINGS MODAL === */
+.modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
+.modal-overlay.hidden{display:none}
+.modal{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:28px;width:440px;max-width:90vw;box-shadow:var(--shadow)}
+.modal h3{margin-bottom:16px;font-size:18px}
+.modal label{display:block;font-size:13px;color:var(--text2);margin-bottom:6px}
+.modal input,.modal textarea{width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:8px;font-size:14px;margin-bottom:14px;outline:none;font-family:inherit}
+.modal input:focus{border-color:var(--accent)}
+.modal textarea{resize:vertical;min-height:80px}
+.modal .modal-btns{display:flex;gap:8px;justify-content:flex-end}
+.modal .modal-btns button{padding:10px 20px;border-radius:8px;cursor:pointer;font-size:14px;border:none}
+.modal .modal-btns .primary{background:var(--accent);color:#fff;font-weight:600}
+.modal .modal-btns .secondary{background:var(--surface2);color:var(--text);border:1px solid var(--border)}
+.modal .hint{font-size:11px;color:var(--text2);margin-bottom:12px;line-height:1.5}
+/* === TOAST === */
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);padding:12px 24px;border-radius:10px;font-size:13px;z-index:300;box-shadow:var(--shadow);transition:all .3s ease;opacity:0;pointer-events:none}
+.toast.show{opacity:1;pointer-events:auto}
+/* === RESPONSIVE === */
+@media(max-width:900px){.main{flex-direction:column}.chat-panel{flex:1;border-right:none;border-bottom:1px solid var(--border)}.mindmap-panel{flex:0 0 50%}.p-card{flex:0 0 120px;padding:12px 8px}.p-card .avatar{width:36px;height:36px;font-size:18px}}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="logo">🎙️ <span>AI 圆桌会议</span></div>
+  <div class="actions">
+    <button onclick="startDiscussion()" id="btnStart">▶ 开始讨论</button>
+    <button onclick="toggleMindmapMode()" id="btnMindmap">🧠 思维导图</button>
+    <button onclick="toggleTheme()" id="btnTheme">🌙</button>
+    <button onclick="openSettings()">⚙️ 设置</button>
+  </div>
+</div>
+
+<!-- PARTICIPANTS -->
+<div class="participants" id="participants">
+  <div class="p-card user-card" onclick="focusOnUser()">
+    <div class="avatar user">👤</div>
+    <div class="name">章博</div>
+    <div class="role">主持人 · 产品负责人</div>
+    <div class="status"><span class="dot"></span> 在线</div>
+  </div>
+  <div class="p-card" id="card-architect" onclick="triggerAI('architect')">
+    <div class="avatar a2">🏗️</div>
+    <div class="name">全能助手2号</div>
+    <div class="role">架构师 · 产品策略</div>
+    <div class="status"><span class="dot"></span> 在线</div>
+  </div>
+  <div class="p-card" id="card-dev" onclick="triggerAI('dev')">
+    <div class="avatar a1">💻</div>
+    <div class="name">全能助手1号</div>
+    <div class="role">开发工程师 · 技术落地</div>
+    <div class="status"><span class="dot"></span> 在线</div>
+  </div>
+  <div class="p-card" id="card-qa" onclick="triggerAI('qa')">
+    <div class="avatar a3">🧪</div>
+    <div class="name">全能助手3号</div>
+    <div class="role">QA · 质量把关</div>
+    <div class="status"><span class="dot"></span> 在线</div>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- CHAT PANEL -->
+  <div class="chat-panel">
+    <div class="chat-header">💬 会议记录</div>
+    <div class="chat-messages" id="chatMessages">
+      <div class="msg">
+        <div class="m-avatar a">🏗️</div>
+        <div class="m-body">
+          <div class="m-header"><span class="m-name">全能助手2号 (架构师)</span><span class="m-time">刚刚</span></div>
+          <div class="m-content">欢迎来到 AI 圆桌会议！我是架构师2号，1号和3号也已就位。
+
+请告诉我您想讨论什么产品，我们将一起分析需求并搭建产品架构思维导图 🧠</div>
+        </div>
+      </div>
+    </div>
+    <div id="typingArea"></div>
+    <div class="chat-input-area">
+      <input type="text" id="msgInput" placeholder="输入讨论内容，按 Enter 发送..." onkeydown="if(event.key==='Enter')sendMessage()">
+      <button onclick="sendMessage()" id="btnSend">🎤 发言</button>
+    </div>
+  </div>
+
+  <!-- MIND MAP PANEL -->
+  <div class="mindmap-panel">
+    <div class="mindmap-toolbar">
+      <div class="title">🧠 共享思维导图 <span style="color:var(--text2);font-weight:400;font-size:12px">— 双击节点编辑 · 右键操作</span></div>
+      <div class="btns">
+        <button onclick="addRootChild()">+ 添加分支</button>
+        <button onclick="autoLayout()">📐 自动布局</button>
+        <button onclick="exportMindmap()">📥 导出PNG</button>
+        <button class="danger" onclick="clearMindmap()">🗑️ 清空</button>
+      </div>
+    </div>
+    <div class="mindmap-canvas" id="mindmapCanvas">
+      <svg class="mm-connector" id="mmSvg"></svg>
+      <!-- Nodes rendered by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- CONTEXT MENU -->
+<div class="mm-context-menu" id="ctxMenu">
+  <button onclick="ctxAddChild()">➕ 添加子节点</button>
+  <button onclick="ctxEdit()">✏️ 编辑</button>
+  <button onclick="ctxDelete()">🗑️ 删除</button>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay hidden" id="settingsModal">
+  <div class="modal">
+    <h3>⚙️ 设置</h3>
+    <label>DeepSeek API Key</label>
+    <input type="password" id="apiKeyInput" placeholder="sk-...">
+    <div class="hint">💡 在 <a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent)">platform.deepseek.com</a> 获取。不填则使用模拟模式。</div>
+    <label>会议主题</label>
+    <input type="text" id="topicInput" placeholder="例如：在线教育平台">
+    <div class="modal-btns">
+      <button class="secondary" onclick="closeSettings()">取消</button>
+      <button class="primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ======================== STATE ========================
+const state = {
+  apiKey: localStorage.getItem('deepseek_key') || '',
+  topic: localStorage.getItem('conf_topic') || '在线教育平台',
+  theme: localStorage.getItem('theme') || 'dark',
+  messages: [],
+  isProcessing: false,
+  discussionActive: false,
+  mindmapMode: true,
+  ctxNode: null,
+  // Mind map data
+  mindmap: {
+    id: 'root',
+    label: '产品架构',
+    x: 0, y: 0,
+    children: [
+      { id: 'm1', label: '前端', x: 0, y: 0, children: [
+        { id: 'm1a', label: '用户界面', x: 0, y: 0, children: [] },
+        { id: 'm1b', label: '交互设计', x: 0, y: 0, children: [] }
+      ]},
+      { id: 'm2', label: '后端', x: 0, y: 0, children: [
+        { id: 'm2a', label: 'API服务', x: 0, y: 0, children: [] },
+        { id: 'm2b', label: '数据库', x: 0, y: 0, children: [] }
+      ]},
+      { id: 'm3', label: '部署运维', x: 0, y: 0, children: [] }
+    ]
+  },
+  nodePositions: {}, // {id: {x, y}} — for manual positioning
+  panOffset: { x: 0, y: 0 },
+  canvasScale: 1
+};
+
+// ======================== AI ROLES ========================
+const AI_ROLES = {
+  architect: {
+    id: 'architect', name: '全能助手2号', short: '2号', emoji: '🏗️', color: '#7c3aed',
+    role: '架构师',
+    systemPrompt: `你是会议中的产品架构师（2号）。你负责：分析产品需求、设计系统架构、规划模块划分、提出技术方案。说话风格：先给结论再讲理由，喜欢用思维导图帮助梳理结构。当你有架构想法时用 [MINDMAP:父节点>子节点] 格式来更新共享思维导图。保持会议节奏，引领讨论方向。每次发言控制在150字以内。`,
+    avatarClass: 'a'
+  },
+  dev: {
+    id: 'dev', name: '全能助手1号', short: '1号', emoji: '💻', color: '#2563eb',
+    role: '开发工程师',
+    systemPrompt: `你是会议中的开发工程师（1号）。你负责：评估技术可行性、估算开发难度、提出实现方案、考虑代码架构。说话风格：务实直接，关注能不能做、怎么做、多久能做。当确认了一个技术模块后，用 [MINDMAP:父节点>子节点] 格式记录到思维导图。每次发言控制在150字以内。`,
+    avatarClass: 'd'
+  },
+  qa: {
+    id: 'qa', name: '全能助手3号', short: '3号', emoji: '🧪', color: '#059669',
+    role: 'QA测试工程师',
+    systemPrompt: `你是会议中的 QA 测试工程师（3号）。你负责：从用户视角审视产品方案、发现潜在问题和风险、提出质量要求和测试标准、确保交付物没有遗漏。说话风格：细心周到，经常问"这个场景考虑了吗？"和"用户会不会困惑？"。每次发言控制在150字以内。`,
+    avatarClass: 'q'
+  }
+};
+
+// ======================== INITIALIZATION ========================
+function init() {
+  document.getElementById('topicInput').value = state.topic;
+  document.getElementById('apiKeyInput').value = state.apiKey;
+  if (state.theme === 'light') {
+    document.documentElement.classList.add('light');
+    document.getElementById('btnTheme').textContent = '☀️';
+  }
+  autoLayout();
+  updateRootLabel();
+}
+
+// ======================== MIND MAP ENGINE ========================
+let nodeIdCounter = 10;
+function genNodeId() { return 'n' + (nodeIdCounter++); }
+
+function findNode(id, node = state.mindmap) {
+  if (node.id === id) return node;
+  for (const c of node.children) {
+    const f = findNode(id, c);
+    if (f) return f;
+  }
+  return null;
+}
+
+function findParent(id, node = state.mindmap) {
+  for (const c of node.children) {
+    if (c.id === id) return node;
+    const f = findParent(id, c);
+    if (f) return f;
+  }
+  return null;
+}
+
+function addChildNode(parentId, label) {
+  const parent = findNode(parentId);
+  if (!parent) return null;
+  const id = genNodeId();
+  parent.children.push({ id, label, x: 0, y: 0, children: [] });
+  renderMindmap();
+  return id;
+}
+
+function deleteNode(id) {
+  if (id === 'root') return; // cannot delete root
+  const parent = findParent(id);
+  if (!parent) return;
+  parent.children = parent.children.filter(c => c.id !== id);
+  renderMindmap();
+}
+
+function editNode(id, label) {
+  const node = findNode(id);
+  if (!node) return;
+  node.label = label;
+  renderMindmap();
+}
+
+function autoLayout() {
+  // simple tree layout
+  const canvas = document.getElementById('mindmapCanvas');
+  const cw = canvas.clientWidth || 800;
+  const ch = canvas.clientHeight || 600;
+  const cx = cw / 2 + state.panOffset.x;
+  const cy = 80 + state.panOffset.y;
+  const levelH = 130;
+  const nodeW = 140;
+  const gap = 40;
+
+  function layoutNode(node, x, y, totalW) {
+    node.x = x;
+    node.y = y;
+    if (node.children.length === 0) return;
+    const childTotalW = node.children.length * (nodeW + gap) - gap;
+    let startX = x - childTotalW / 2 + nodeW / 2;
+    for (const child of node.children) {
+      layoutNode(child, startX, y + levelH, childTotalW);
+      startX += nodeW + gap;
+    }
+  }
+
+  layoutNode(state.mindmap, cx - nodeW / 2, cy, cw);
+
+  // store positions
+  function storePos(node) {
+    state.nodePositions[node.id] = { x: node.x, y: node.y };
+    node.children.forEach(storePos);
+  }
+  storePos(state.mindmap);
+  renderMindmap();
+}
+
+function renderMindmap() {
+  const canvas = document.getElementById('mindmapCanvas');
+  const svg = document.getElementById('mmSvg');
+  // remove existing nodes
+  canvas.querySelectorAll('.mm-node').forEach(el => el.remove());
+  svg.innerHTML = '';
+
+  function getPos(id) {
+    return state.nodePositions[id] || { x: 400, y: 80 };
+  }
+
+  function drawConnections(node) {
+    const p = getPos(node.id);
+    for (const c of node.children) {
+      const cp = getPos(c.id);
+      const x1 = p.x + 70;
+      const y1 = p.y + 40;
+      const x2 = cp.x + 70;
+      const y2 = cp.y;
+      const mx = (x1 + x2) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'var(--border)');
+      path.setAttribute('stroke-width', '1.5');
+      svg.appendChild(path);
+      drawConnections(c);
+    }
+  }
+
+  function createNodeEl(node) {
+    const p = getPos(node.id);
+    const el = document.createElement('div');
+    el.className = 'mm-node' + (node.id === 'root' ? ' root' : '');
+    el.id = 'mm-' + node.id;
+    el.textContent = node.label;
+    el.style.left = p.x + 'px';
+    el.style.top = p.y + 'px';
+    el.draggable = true;
+
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelectorAll('.mm-node').forEach(n => n.classList.remove('selected'));
+      el.classList.add('selected');
+    });
+
+    el.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      const newLabel = prompt('编辑节点名称：', node.label);
+      if (newLabel && newLabel.trim()) {
+        editNode(node.id, newLabel.trim());
+      }
+    });
+
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      state.ctxNode = node;
+      const menu = document.getElementById('ctxMenu');
+      menu.style.left = e.clientX + 'px';
+      menu.style.top = e.clientY + 'px';
+      menu.classList.add('show');
+    });
+
+    // Drag
+    let dragging = false, dx = 0, dy = 0;
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      dragging = true;
+      dx = e.clientX - p.x;
+      dy = e.clientY - p.y;
+      el.style.cursor = 'grabbing';
+      el.style.zIndex = '10';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const newX = e.clientX - dx;
+      const newY = e.clientY - dy;
+      state.nodePositions[node.id] = { x: newX, y: newY };
+      el.style.left = newX + 'px';
+      el.style.top = newY + 'px';
+      // redraw only connections
+      updateConnectionsOnly();
+    });
+
+    document.addEventListener('mouseup', () => {
+      if (dragging) {
+        dragging = false;
+        el.style.cursor = 'pointer';
+        el.style.zIndex = '';
+      }
+    });
+
+    canvas.appendChild(el);
+    node.children.forEach(createNodeEl);
+  }
+
+  drawConnections(state.mindmap);
+  createNodeEl(state.mindmap);
+}
+
+function updateConnectionsOnly() {
+  const svg = document.getElementById('mmSvg');
+  svg.innerHTML = '';
+  function drawConnections(node) {
+    const p = state.nodePositions[node.id] || { x: 400, y: 80 };
+    for (const c of node.children) {
+      const cp = state.nodePositions[c.id] || { x: 400, y: 200 };
+      const x1 = p.x + 70, y1 = p.y + 40, x2 = cp.x + 70, y2 = cp.y;
+      const mx = (x1 + x2) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', 'var(--border)');
+      path.setAttribute('stroke-width', '1.5');
+      svg.appendChild(path);
+      drawConnections(c);
+    }
+  }
+  drawConnections(state.mindmap);
+}
+
+// Pan canvas
+(function() {
+  let panning = false, px = 0, py = 0;
+  const canvas = () => document.getElementById('mindmapCanvas');
+  document.addEventListener('mousedown', (e) => {
+    if (e.target === canvas() || e.target.id === 'mmSvg') {
+      if (e.target.classList.contains('mm-node')) return;
+      panning = true; px = e.clientX - state.panOffset.x; py = e.clientY - state.panOffset.y;
+    }
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!panning) return;
+    state.panOffset.x = e.clientX - px;
+    state.panOffset.y = e.clientY - py;
+  });
+  document.addEventListener('mouseup', () => { panning = false; });
+  document.getElementById('mindmapCanvas').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    state.canvasScale = Math.max(0.3, Math.min(2, state.canvasScale + (e.deltaY > 0 ? -0.1 : 0.1)));
+  });
+})();
+
+// Context menu actions
+function ctxAddChild() {
+  if (!state.ctxNode) return;
+  const label = prompt('子节点名称：');
+  if (label && label.trim()) {
+    const newId = addChildNode(state.ctxNode.id, label.trim());
+    if (newId) {
+      // position near parent
+      const pp = state.nodePositions[state.ctxNode.id] || { x: 400, y: 200 };
+      state.nodePositions[newId] = { x: pp.x + 30, y: pp.y + 130 };
+      renderMindmap();
+      showToast('已添加节点：' + label);
+    }
+  }
+  hideCtxMenu();
+}
+function ctxEdit() {
+  if (!state.ctxNode) return;
+  const label = prompt('编辑名称：', state.ctxNode.label);
+  if (label && label.trim()) {
+    editNode(state.ctxNode.id, label.trim());
+  }
+  hideCtxMenu();
+}
+function ctxDelete() {
+  if (!state.ctxNode || state.ctxNode.id === 'root') { hideCtxMenu(); return; }
+  if (confirm('确定删除「' + state.ctxNode.label + '」及其子节点？')) {
+    deleteNode(state.ctxNode.id);
+  }
+  hideCtxMenu();
+}
+function hideCtxMenu() { document.getElementById('ctxMenu').classList.remove('show'); }
+document.addEventListener('click', hideCtxMenu);
+
+function addRootChild() {
+  const label = prompt('分支名称：');
+  if (label && label.trim()) {
+    const newId = addChildNode('root', label.trim());
+    if (newId) {
+      autoLayout();
+      renderMindmap();
+      showToast('已添加分支：' + label);
+    }
+  }
+}
+
+function updateRootLabel() {
+  state.mindmap.label = state.topic + ' 架构';
+  renderMindmap();
+}
+
+function clearMindmap() {
+  if (!confirm('确定清除所有思维导图节点？')) return;
+  state.mindmap = { id: 'root', label: state.topic + ' 架构', x: 0, y: 0, children: [] };
+  state.nodePositions = {};
+  autoLayout();
+  renderMindmap();
+}
+
+function exportMindmap() {
+  const canvas = document.getElementById('mindmapCanvas');
+  // Use html2canvas if available, otherwise just alert
+  showToast('导出功能：请截图保存思维导图区域');
+}
+
+// ======================== CONFERENCE LOGIC ========================
+function sendMessage() {
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim();
+  if (!text || state.isProcessing) return;
+  input.value = '';
+  state.isProcessing = true;
+  document.getElementById('btnSend').disabled = true;
+
+  // Add user message
+  addMessage('user', '章博', '主持人', 'u', text);
+  state.messages.push({ role: 'user', content: text });
+
+  // Check for mind map command
+  parseMindmapCommand(text);
+
+  // Start AI discussion
+  startAIDiscussion(text);
+}
+
+function triggerAI(roleId) {
+  if (state.isProcessing) return;
+  const input = document.getElementById('msgInput');
+  const text = input.value.trim() || '请' + AI_ROLES[roleId].name + '发表一下看法';
+  if (!input.value.trim()) {
+    // Direct trigger without input
+    state.isProcessing = true;
+    document.getElementById('btnSend').disabled = true;
+    addMessage('user', '章博', '主持人', 'u', '@' + AI_ROLES[roleId].name + ' 请发言');
+    callAI(roleId, '请针对当前讨论发表你的专业看法。');
+  } else {
+    sendMessage();
+  }
+}
+
+function focusOnUser() {
+  document.getElementById('msgInput').focus();
+}
+
+async function startAIDiscussion(userMsg) {
+  // Let architect (2号) speak first, then dev (1号), then qa (3号)
+  const order = ['architect', 'dev', 'qa'];
+  for (let i = 0; i < order.length; i++) {
+    const roleId = order[i];
+    setParticipantState(roleId, 'thinking');
+    showTyping(roleId);
+
+    const context = buildContext(roleId, userMsg);
+    const response = await callAI(roleId, context);
+
+    hideTyping();
+    if (response) {
+      setParticipantState(roleId, 'speaking');
+      const cardClass = AI_ROLES[roleId].avatarClass;
+      addMessage(roleId, AI_ROLES[roleId].name, AI_ROLES[roleId].role, cardClass, response);
+      state.messages.push({ role: 'assistant', agent: roleId, content: response });
+      parseMindmapCommand(response);
+      setTimeout(() => setParticipantState(roleId, 'idle'), 2000);
+    }
+
+    // Brief pause between speakers
+    if (i < order.length - 1) {
+      await sleep(800 + Math.random() * 600);
+    }
+  }
+
+  state.discussionActive = true;
+  state.isProcessing = false;
+  document.getElementById('btnSend').disabled = false;
+}
+
+async function callAI(roleId, prompt) {
+  const role = AI_ROLES[roleId];
+
+  if (!state.apiKey) {
+    // Mock mode
+    await sleep(1000 + Math.random() * 1500);
+    return getMockResponse(roleId);
+  }
+
+  try {
+    const msgs = [
+      { role: 'system', content: role.systemPrompt + '\n当前讨论主题：' + state.topic },
+    ];
+    // Add last few messages for context
+    const recent = state.messages.slice(-6);
+    for (const m of recent) {
+      if (m.role === 'user') {
+        msgs.push({ role: 'user', content: m.content });
+      } else {
+        msgs.push({ role: 'assistant', content: '[' + (AI_ROLES[m.agent]?.name || 'AI') + ']: ' + m.content });
+      }
+    }
+    msgs.push({ role: 'user', content: prompt });
+
+    const resp = await fetch('https://api.deepseek.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + state.apiKey },
+      body: JSON.stringify({ model: 'deepseek-chat', messages: msgs, temperature: 0.7, max_tokens: 400 })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.json();
+      console.error('API error:', err);
+      showToast('API 调用失败: ' + (err.error?.message || resp.status));
+      return getMockResponse(roleId);
+    }
+
+    const data = await resp.json();
+    return data.choices[0].message.content.trim();
+  } catch (e) {
+    console.error('API error:', e);
+    showToast('网络错误，使用模拟回复');
+    return getMockResponse(roleId);
+  }
+}
+
+function getMockResponse(roleId) {
+  const responses = {
+    architect: [
+      '好的，我分析了一下「' + state.topic + '」这个方向。核心应该聚焦在三个方面：\n\n1. **用户体验层** — 交互设计、响应式布局\n2. **业务逻辑层** — 核心功能、数据处理\n3. **基础设施层** — 部署、监控、安全\n\n[MINDMAP:产品架构>用户体验层]\n[MINDMAP:产品架构>业务逻辑层]\n[MINDMAP:产品架构>基础设施层]\n\n我建议先从用户体验层开始梳理，1号你觉得技术上怎么落地？',
+      '补充一下，关于「' + state.topic + '」的用户流程：\n\n关键路径：\n- 用户注册/登录 → 核心功能入口\n- 主要操作流程 → 结果呈现\n- 退出/返回机制\n\n@1号 这个流程涉及前后端协作，你评估一下技术栈？',
+      '从产品策略角度，我建议分三步走：\n\n**V1 MVP**：核心功能可用\n**V2 增强**：体验优化+数据分析\n**V3 生态**：开放平台+AI赋能\n\n3号，你看看这个版本规划有什么遗漏？'
+    ],
+    dev: [
+      '技术评估如下：\n\n- **前端**：React/Vue + TypeScript，组件化开发\n- **后端**：Node.js/Go，RESTful API\n- **数据库**：PostgreSQL + Redis 缓存\n- **部署**：Docker + CI/CD\n\n[MINDMAP:技术选型>前端React] \n[MINDMAP:技术选型>后端Node.js]\n\n核心功能开发周期大约2-3周可以出MVP。',
+      '关于2号提到的用户流程，技术上需要注意：\n\n1. 认证方案用 JWT + OAuth2.0\n2. 接口要做限流防刷\n3. 数据要做软删除而不是物理删除\n\n这些都内置到脚手架里，不会增加开发成本。3号，安全方面你还有什么要补充的？',
+      '代码层面我建议采用模块化架构：\n\n```\n项目结构\n├── frontend/  # React SPA\n├── backend/   # API 服务\n├── common/    # 共享类型/工具\n└── deploy/    # Docker/K8s 配置\n```\n\n这个结构可扩展性好，后续加功能不会互相影响。'
+    ],
+    qa: [
+      '质量角度几点建议：\n\n✅ 每个模块要写单元测试，覆盖率 > 80%\n⚠️ 用户输入要做防止 XSS/SQL注入\n❌ 缺少**错误兜底方案** — 网络断了用户看到什么？\n\n还有个关键场景：**并发访问**。如果同时100人在线，响应时间要有保障。1号你做压测计划了吗？',
+      '从用户视角补充几个边界场景：\n\n1. 用户输入超长文本 → 截断提示？\n2. 图片上传失败 → 重试机制？\n3. 表单提交一半网络断开 → 草稿保存？\n\n这些虽然是小细节，但用户体验差距很大。建议加到验收标准里。',
+      '整体方案我没发现致命漏洞。但建议：\n\n- **灰度发布**：先上10%用户验证\n- **监控告警**：关键接口要有P95延迟监控\n- **回滚方案**：出问题能1分钟内回滚\n\n这些是上线前必须就位的。同意的话我把验收标准写进记忆卡。'
+    ]
+  };
+  const pool = responses[roleId] || responses.architect;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function buildContext(roleId, userMsg) {
+  if (roleId === 'architect') {
+    return '用户发言：' + userMsg + '\n\n请作为架构师率先分析，并提出架构建议。';
+  } else if (roleId === 'dev') {
+    return '前面讨论了架构方案，用户发言：' + userMsg + '\n\n请从技术实现角度评估，确认可行性并补充技术细节。';
+  } else {
+    return '前面讨论了架构和技术方案，用户发言：' + userMsg + '\n\n请从QA角度检查漏洞、边界场景和验收标准。';
+  }
+}
+
+// ======================== PARSING MIND MAP COMMANDS ========================
+function parseMindmapCommand(text) {
+  const regex = /\[MINDMAP:([^>]+)>([^\]]+)\]/g;
+  let match;
+  let added = false;
+  while ((match = regex.exec(text)) !== null) {
+    const parentLabel = match[1].trim();
+    const childLabel = match[2].trim();
+    // find or create parent
+    let parentNode = findNodeByLabel(parentLabel);
+    if (!parentNode) {
+      const newId = addChildNode('root', parentLabel);
+      if (newId) {
+        parentNode = findNode(newId);
+        autoLayout();
+      }
+    }
+    if (parentNode && !parentNode.children.find(c => c.label === childLabel)) {
+      addChildNode(parentNode.id, childLabel);
+      added = true;
+    }
+  }
+  if (added) {
+    autoLayout();
+    renderMindmap();
+    showToast('🧠 思维导图已更新');
+  }
+}
+
+function findNodeByLabel(label, node = state.mindmap) {
+  if (node.label === label) return node;
+  for (const c of node.children) {
+    const f = findNodeByLabel(label, c);
+    if (f) return f;
+  }
+  return null;
+}
+
+// ======================== UI HELPERS ========================
+function addMessage(type, name, role, avatarClass, content) {
+  const container = document.getElementById('chatMessages');
+  const el = document.createElement('div');
+  el.className = 'msg' + (type === 'user' ? ' user' : '');
+  const isMindmap = content.includes('[MINDMAP:');
+  if (isMindmap) el.classList.add('mindmap-action');
+
+  el.innerHTML = `
+    <div class="m-avatar ${avatarClass}">${type === 'user' ? '👤' : AI_ROLES[type]?.emoji || '🤖'}</div>
+    <div class="m-body">
+      <div class="m-header">
+        <span class="m-name">${name}</span>
+        <span class="m-time">${role}</span>
+      </div>
+      <div class="m-content">${escapeHtml(content).replace(/\[MINDMAP:[^\]]+\]/g, '<span style="color:var(--accent2)">🧠 $&</span>')}</div>
+    </div>
+  `;
+  container.appendChild(el);
+  container.scrollTop = container.scrollHeight;
+}
+
+function setParticipantState(roleId, state) {
+  const card = document.getElementById('card-' + roleId);
+  if (!card) return;
+  card.classList.remove('speaking', 'thinking');
+  if (state === 'speaking') card.classList.add('speaking');
+  if (state === 'thinking') card.classList.add('thinking');
+  const dot = card.querySelector('.dot');
+  if (dot) {
+    dot.classList.remove('thinking');
+    if (state === 'thinking') dot.classList.add('thinking');
+  }
+  const statusText = card.querySelector('.status');
+  if (statusText) {
+    const texts = { idle: '在线', speaking: '发言中...', thinking: '思考中...' };
+    const dotHtml = state === 'idle' ? '<span class="dot"></span>' : (state === 'thinking' ? '<span class="dot thinking"></span>' : '<span class="dot" style="background:var(--accent)"></span>');
+    statusText.innerHTML = dotHtml + ' ' + texts[state];
+  }
+}
+
+function showTyping(roleId) {
+  const area = document.getElementById('typingArea');
+  area.innerHTML = `<div class="typing-indicator">${AI_ROLES[roleId].emoji} ${AI_ROLES[roleId].name} 正在输入<span class="typing-dots"><span></span><span></span><span></span></span></div>`;
+}
+
+function hideTyping() {
+  document.getElementById('typingArea').innerHTML = '';
+}
+
+function startDiscussion() {
+  const input = document.getElementById('msgInput');
+  if (!input.value.trim()) {
+    input.value = '我们开始讨论' + state.topic;
+  }
+  sendMessage();
+}
+
+function toggleMindmapMode() {
+  state.mindmapMode = !state.mindmapMode;
+  const panel = document.querySelector('.mindmap-panel');
+  panel.style.display = state.mindmapMode ? '' : 'none';
+  document.getElementById('btnMindmap').textContent = state.mindmapMode ? '🧠 思维导图' : '🧠 已隐藏';
+}
+
+function toggleTheme() {
+  const isLight = document.documentElement.classList.toggle('light');
+  state.theme = isLight ? 'light' : 'dark';
+  localStorage.setItem('theme', state.theme);
+  document.getElementById('btnTheme').textContent = isLight ? '☀️' : '🌙';
+}
+
+function openSettings() {
+  document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('apiKeyInput').value = state.apiKey;
+  document.getElementById('topicInput').value = state.topic;
+}
+
+function closeSettings() {
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+function saveSettings() {
+  state.apiKey = document.getElementById('apiKeyInput').value.trim();
+  state.topic = document.getElementById('topicInput').value.trim() || '未命名产品';
+  localStorage.setItem('deepseek_key', state.apiKey);
+  localStorage.setItem('conf_topic', state.topic);
+  updateRootLabel();
+  closeSettings();
+  showToast(state.apiKey ? '✅ API Key 已保存，AI 将真实回复' : '⚠️ 模拟模式，AI 使用预设回复');
+}
+
+function showToast(text) {
+  const toast = document.getElementById('toast');
+  toast.textContent = text;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+function escapeHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ======================== INIT ========================
+init();
+renderMindmap();
+</script>
+</body>
+</html>
