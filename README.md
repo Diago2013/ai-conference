@@ -11,7 +11,7 @@
 
 ## 🚀 快速使用
 
-1. 直接访问 GitHub Pages：[待部署]
+1. 直接访问：**[diago2013.github.io/ai-conference](https://diago2013.github.io/ai-conference/)**
 2. 在输入框输入产品方向，比如「我们讨论一下在线教育平台」
 3. AI 员工自动按顺序发言
 4. 思维导图实时同步更新
