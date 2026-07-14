@@ -258,14 +258,28 @@ body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;backgrou
 <div class="modal-overlay hidden" id="settingsModal">
   <div class="modal">
     <h3>⚙️ 设置</h3>
-    <label>DeepSeek API Key</label>
-    <input type="password" id="apiKeyInput" placeholder="sk-...">
-    <div class="hint">💡 <a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent)">获取 Key</a>。不填使用模拟模式。</div>
+    <label>AI 模式</label>
+    <div style="display:flex;gap:6px;margin-bottom:14px">
+      <button id="btnModeGateway" onclick="setMode('gateway')" style="flex:1;padding:10px;border-radius:8px;cursor:pointer;font-size:13px;border:2px solid var(--border);background:var(--surface2);color:var(--text);transition:all var(--transition)">🏠 本地 Gateway<br><span style="font-size:10px;color:var(--text2)">连接真实 QQ 机器人</span></button>
+      <button id="btnModeAPI" onclick="setMode('api')" style="flex:1;padding:10px;border-radius:8px;cursor:pointer;font-size:13px;border:2px solid var(--border);background:var(--surface2);color:var(--text);transition:all var(--transition)">☁️ DeepSeek API<br><span style="font-size:10px;color:var(--text2)">云端 AI 回复</span></button>
+    </div>
+    <div id="apiSettings" style="display:none">
+      <label>DeepSeek API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="sk-...">
+      <div class="hint">💡 <a href="https://platform.deepseek.com/api_keys" target="_blank" style="color:var(--accent)">获取 Key</a></div>
+    </div>
+    <div id="gatewaySettings">
+      <label>Gateway 地址</label>
+      <input type="text" id="gwUrlInput" placeholder="ws://127.0.0.1:18789" value="ws://127.0.0.1:18789">
+      <label>认证 Token（从 openclaw.json 获取）</label>
+      <input type="password" id="gwTokenInput" placeholder="gateway auth token">
+      <div class="hint">💡 在 <code>~/.openclaw/openclaw.json</code> → gateway.auth.token</div>
+    </div>
     <label>今天讨论的产品</label>
     <input type="text" id="topicInput" placeholder="例如：在线教育平台">
     <div class="modal-btns">
       <button class="secondary" onclick="closeSettings()">取消</button>
-      <button class="primary" onclick="saveSettings()">保存并开始会议</button>
+      <button class="primary" onclick="saveSettings()">保存</button>
     </div>
   </div>
 </div>
@@ -305,6 +319,11 @@ const S = {
   timerSec:0,timerInt:null,
   agentsMuted:{architect:false,dev:false,qa:false},
   agentsHands:{architect:false,dev:false,qa:false},
+  mode: localStorage.getItem('mode')||'gateway', // 'gateway' | 'api'
+  gatewayToken: localStorage.getItem('gw_token')||'0f6f386c4d36', // placeholder
+  gatewayUrl: 'ws://127.0.0.1:18789',
+  gatewaySessionKeys:{architect:'agent:analyst:main',dev:'agent:dev:main',qa:'agent:writer:main'},
+  gwWs:null,gwConnected:false,
   ctxNode:null,
   mindmap:{
     id:'root',label:'产品架构',x:0,y:0,
@@ -336,15 +355,25 @@ function gnid(){return'n'+(nidCnt++)}
 
 // ======================== INIT ========================
 function init(){
+  S.gatewayUrl=localStorage.getItem('gw_url')||S.gatewayUrl;
+  S.gatewayToken=localStorage.getItem('gw_token')||S.gatewayToken;
+  S.mode=localStorage.getItem('mode')||S.mode;
+  const isLocal=location.protocol==='file:'||location.hostname==='localhost'||location.hostname==='127.0.0.1';
+  if(isLocal&&!localStorage.getItem('mode'))S.mode='gateway';
   document.getElementById('topicInput').value=S.topic;
   document.getElementById('apiKeyInput').value=S.apiKey;
   if(S.theme==='light'){document.documentElement.classList.add('light');document.getElementById('btnTheme').textContent='☀️'}
   renderAgenda();autoLayout();renderMindmap();
   startTimer();welcomeMessage();
+  if(S.mode==='gateway'&&isLocal){
+    gwConnect().then(()=>{addMsg('system','系统','Gateway','a','✅ 已自动连接本地 Gateway！\n\n🏗️ 2号 · 💻 1号 · 🧪 3号 — 你的 QQ 机器人已就位。\n它们会使用你在 QQ 群里的真实 prompt 和记忆。')}).catch(e=>{addMsg('system','系统','Gateway','a','⚠️ Gateway 未连接（'+e.message+'）\n\n请确认 OpenClaw 正在运行。\n点击 ⚙️ 可切换到 DeepSeek API 模式。')});
+  }else if(S.mode==='gateway'&&!isLocal){
+    addMsg('system','系统','提示','a','⚠️ 当前在公网访问，无法连接本地 Gateway。\n\n请从本地打开此页面（file:// 或 localhost）以使用真实 QQ 机器人。\n或点击 ⚙️ 切换到 DeepSeek API 模式。');
+  }
 }
 function startTimer(){S.timerInt=setInterval(()=>{S.timerSec++;const m=Math.floor(S.timerSec/60),s=S.timerSec%60;document.getElementById('timer').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0')},1000)}
 function welcomeMessage(){
-  addMsg('system','系统','','a','🎙️ 欢迎来到 AI 会议创造模式！\n\n参会成员：🏗️ 2号（架构师）· 💻 1号（开发）· 🧪 3号（QA）\n\n👆 点击 AI 卡片邀请发言\n🖐 AI 可举手申请发言\n📋 左侧议程自动推进\n🎤 点击麦克风语音输入\n\n请先设置会议主题 ⚙️');
+  addMsg('system','系统','','a','🎙️ 欢迎来到 AI 会议创造模式！\n\n🏠 本地模式：连接你 QQ 群里的真实 AI 员工\n☁️ 云端模式：DeepSeek API 驱动\n\n👆 点击 AI 卡片邀请发言 · 🖐 举手 · 📋 议程 · 🎤 语音\n\n点击 ⚙️ 设置会议主题和 AI 模式');
 }
 
 // ======================== AGENDA ========================
@@ -460,8 +489,79 @@ function buildCtx(roleId,userMsg){
   return '当前会议议程：「'+(S.agenda[S.agendaIdx]?.label||S.topic)+'」\n用户说：'+userMsg+'\n\n请以'+role.role+'身份发表专业意见，150字以内。有架构想法用[MINDMAP:父>子]格式。';
 }
 
+// ======================== GATEWAY MODE ========================
+function gwConnect(){
+  return new Promise((resolve,reject)=>{
+    if(S.gwWs&&S.gwWs.readyState===WebSocket.OPEN){resolve(S.gwWs);return}
+    const ws=new WebSocket(S.gatewayUrl);
+    let authed=false;const reqs=[];
+    ws.onopen=()=>{/* wait for challenge */};
+    ws.onmessage=(e)=>{
+      let m;try{m=JSON.parse(e.data)}catch{return}
+      if(m.event==='connect.challenge'&&!authed){
+        authed=true;
+        ws.send(JSON.stringify({type:'req',id:'auth',method:'connect',params:{minProtocol:3,maxProtocol:4,client:{id:'ai-conf',version:'2.0',mode:'browser'},role:'operator',scopes:['operator.read','operator.write'],caps:[],auth:{token:S.gatewayToken},locale:'zh',userAgent:'AI-Conference/2.0'}}));
+      }
+      if(m.id==='auth'){
+        if(m.ok){S.gwConnected=true;showToast('✅ 已连接本地 Gateway · 真实 AI 员工在线');resolve(ws)}
+        else{S.gwConnected=false;reject(new Error('Gateway auth failed: '+(m.error?.message||'unknown')))}
+      }
+    };
+    ws.onerror=()=>{S.gwConnected=false;reject(new Error('无法连接 Gateway（请确认 OpenClaw 正在运行）'))};
+    ws.onclose=()=>{S.gwConnected=false;S.gwWs=null};
+    setTimeout(()=>{if(!authed){try{ws.close()}catch{};reject(new Error('Gateway 连接超时'))}},8000);
+    S.gwWs=ws;
+  });
+}
+async function callAIGateway(roleId,prompt){
+  const ws=await gwConnect();
+  const sid=S.gatewaySessionKeys[roleId]||('agent:'+roleId+':main');
+  const id='msg'+Date.now()+Math.random().toString(36).slice(2,6);
+  return new Promise((resolve,reject)=>{
+    let full='',done=false;
+    const timeout=setTimeout(()=>{if(!done){done=true;reject(new Error('Agent 响应超时'))}},120000);
+    const handler=(e)=>{
+      let m;try{m=JSON.parse(e.data)}catch{return}
+      if(m.id===id){
+        if(m.ok){/* chat.send accepted */ return}
+        if(!m.ok){clearTimeout(timeout);if(!done){done=true;ws.removeEventListener('message',handler);reject(new Error(m.error?.message||'发送失败'))}return}
+      }
+      if(m.event==='chat'){
+        const p=m.payload||{};
+        if(p.sessionKey!==sid)return; // only listen for our session
+        if(p.state==='streaming'){
+          const text=extractGatewayText(p.message);
+          if(text&&text!==full){full=text}
+        }
+        if(p.state==='final'){
+          clearTimeout(timeout);if(done)return;done=true;
+          ws.removeEventListener('message',handler);
+          const text=extractGatewayText(p.message)||full;
+          resolve(text||mockResp(roleId));
+        }
+        if(p.state==='error'){
+          clearTimeout(timeout);if(done)return;done=true;
+          ws.removeEventListener('message',handler);
+          reject(new Error(p.errorMessage||'Agent error'));
+        }
+      }
+    };
+    ws.addEventListener('message',handler);
+    ws.send(JSON.stringify({type:'req',id,method:'chat.send',params:{message:prompt,sessionKey:sid,idempotencyKey:id,fastMode:'auto'}}));
+  });
+}
+function extractGatewayText(msg){
+  if(!msg||!msg.content)return'';
+  if(typeof msg.content==='string')return msg.content;
+  if(Array.isArray(msg.content))return msg.content.map(b=>b.type==='text'?b.text:'').join('');
+  return'';
+}
+
 // ======================== AI CALL ========================
 async function callAI(roleId,prompt){
+  if(S.mode==='gateway'){
+    try{return await callAIGateway(roleId,prompt)}catch(e){showToast('Gateway 失败: '+e.message+'，切换到模拟模式');return mockResp(roleId)}
+  }
   const role=ROLES[roleId];
   if(!S.apiKey){await sleep(800+Math.random()*1200);return mockResp(roleId)}
   try{
@@ -683,16 +783,48 @@ function toggleTheme(){
   S.theme=il?'light':'dark';localStorage.setItem('theme',S.theme);
   document.getElementById('btnTheme').textContent=il?'☀️':'🌙';
 }
-function openSettings(){document.getElementById('settingsModal').classList.remove('hidden')}
+function openSettings(){
+  document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('apiKeyInput').value=S.apiKey;
+  document.getElementById('topicInput').value=S.topic;
+  document.getElementById('gwUrlInput').value=S.gatewayUrl;
+  document.getElementById('gwTokenInput').value=S.gatewayToken;
+  updateModeUI();
+}
+function updateModeUI(){
+  const gBtn=document.getElementById('btnModeGateway'),aBtn=document.getElementById('btnModeAPI');
+  gBtn.style.borderColor=S.mode==='gateway'?'var(--accent)':'var(--border)';
+  gBtn.style.background=S.mode==='gateway'?'var(--accent)':'var(--surface2)';
+  gBtn.style.color=S.mode==='gateway'?'#fff':'var(--text)';
+  gBtn.querySelector('span').style.color=S.mode==='gateway'?'rgba(255,255,255,.7)':'var(--text2)';
+  aBtn.style.borderColor=S.mode==='api'?'var(--accent)':'var(--border)';
+  aBtn.style.background=S.mode==='api'?'var(--accent)':'var(--surface2)';
+  aBtn.style.color=S.mode==='api'?'#fff':'var(--text)';
+  aBtn.querySelector('span').style.color=S.mode==='api'?'rgba(255,255,255,.7)':'var(--text2)';
+  document.getElementById('apiSettings').style.display=S.mode==='api'?'block':'none';
+  document.getElementById('gatewaySettings').style.display=S.mode==='gateway'?'block':'none';
+}
+function setMode(m){S.mode=m;localStorage.setItem('mode',m);updateModeUI()}
 function closeSettings(){document.getElementById('settingsModal').classList.add('hidden')}
 function saveSettings(){
   S.apiKey=document.getElementById('apiKeyInput').value.trim();
   S.topic=document.getElementById('topicInput').value.trim()||'未命名产品';
+  S.gatewayUrl=document.getElementById('gwUrlInput').value.trim()||'ws://127.0.0.1:18789';
+  S.gatewayToken=document.getElementById('gwTokenInput').value.trim()||S.gatewayToken;
   localStorage.setItem('ds_key',S.apiKey);localStorage.setItem('conf_topic',S.topic);
+  localStorage.setItem('gw_url',S.gatewayUrl);localStorage.setItem('gw_token',S.gatewayToken);
   S.mindmap.label=S.topic+' 架构';renderMindmap();
   closeSettings();
-  if(S.apiKey)showToast('✅ 已连接 DeepSeek，AI 将真实回复');
-  else{showToast('⚠️ 模拟模式');addMsg('system','系统','提示','a','🔑 未配置 API Key，AI 使用模拟回复。点击 ⚙️ 设置 DeepSeek Key 可获得真实 AI 体验。')}
+  if(S.mode==='gateway'){
+    showToast('🏠 Gateway 模式 — 正在连接本地机器人...');
+    gwConnect().then(()=>{addMsg('system','系统','Gateway','a','✅ 已连接本地 Gateway！\n\n🏗️ 2号（架构师）· 💻 1号（开发）· 🧪 3号（QA）已就位。\n三个 AI 员工使用你在 QQ 群里的真实 prompt 和记忆。')}).catch(e=>{showToast('⚠️ Gateway 未连接: '+e.message);addMsg('system','系统','提示','a','⚠️ 无法连接 Gateway（'+e.message+'）。\n请确认 OpenClaw 正在运行（端口 18789）。\n\n已自动降级为模拟模式。')});
+  }else if(S.apiKey){
+    showToast('✅ DeepSeek API 模式');
+    addMsg('system','系统','提示','a','☁️ DeepSeek API 模式 — AI 通过云端回复');
+  }else{
+    showToast('⚠️ 模拟模式');
+    addMsg('system','系统','提示','a','⚠️ 未配置 API Key，使用模拟模式。点击 ⚙️ 切换模式。');
+  }
 }
 function endMeeting(){if(confirm('确定结束会议？会议纪要将自动生成。')){clearInterval(S.timerInt);exportMinutes();addMsg('system','系统','会议结束','a','📞 会议已结束。感谢各位 AI 员工的参与！纪要已生成。')}}
 function showToast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),2200)}
